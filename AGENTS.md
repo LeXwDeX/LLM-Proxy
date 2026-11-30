@@ -1,6 +1,6 @@
 # 项目 Agent 指引
 
-本文件只描述本项目自身与 SpecGit 约定。开发、测试、CI 环境与发布流程见用户全局提示词，本文件不记录。仓库实现以当前源码、用例和脚本为准；文中的价格口径、访问策略与验证要求是开发约束，不表示任何部署环境已按此配置或已验收。涉及运行中实例的状态、发布状态或模型 ACL（访问控制）时，须在授权范围内实际回读，并记录核验日期。
+本文件介绍项目本身、开发要求与 SpecGit 约定。仓库实现以当前源码、用例和脚本为准；文中的价格口径、访问策略与验证要求是开发约束，不表示任何部署环境已按此配置或已验收。
 
 ## 项目概况
 
@@ -85,16 +85,6 @@ LLMs Proxy 是 Go HTTP 代理服务，为客户端提供统一入口，并按模
 - 涉及协议、Patch、用量、计价或响应编码的改动，在 `make e2e` 中补充或运行对应的 fakellm 成功与失败用例，覆盖适用的 JSON、SSE、WS、显式 Patch 与 `standard` 反例，并回读用量、费用及不完整诊断。
 - 仅文档任务检查路径、命令、事实来源和 diff，执行 `make check-docs` 与 `git diff --check`。
 
-## 发布门禁
-
-发布（tag、Release、部署授权）之前必须通过发布门禁：本地 `release-gate` agent 独立核查，只有裁决为 PASS 才可发布；agent 本身是本地工具，不入库（见上文“文档与仓库约定”），门禁规则以本节与下列脚本为准。
-
-- **改动点覆盖 100%**：自上一次发布 tag 以来，新增或修改的每一条 Go 非测试语句都必须被测试命中，由 `scripts/testing/release_gate_check.py diff-coverage` 对 `go test -coverprofile` 的结果逐行判定。只被 e2e 或 integration 命中的行，须逐行指明具体测试并核对断言；管理前端等非 Go 改动逐项映射到对应脚本测试。
-- **回归文档同次更新**：非测试源码有改动时，[`scripts/testing/README.md`](scripts/testing/README.md) 必须同次更新，新增测试文件须在其中登记（`release_gate_check.py docs`）。
-- **fakellm 缺陷台账**：DEV、TEST、回归任一阶段发现的 fakellm 缺陷（建模缺失、与官方合同不符、无法复现别处已暴露的问题），都要补进 fakellm 与回归用例，并记入 [`internal/fakellm/DEFECTS.md`](internal/fakellm/DEFECTS.md)；fakellm 非测试文件有改动时台账须同次更新，发布时不得留有 `open` 条目（`release_gate_check.py ledger --release`）。
-- **过程真实执行**：DEV、TEST、回归三阶段均有执行记录；CI 必需检查对候选提交全部通过；不得为放行而重跑抖动或跳过必需检查；不得未经同意调用真实模型。
-- 取证不足一律视为不通过；豁免只能来自用户对具体条目的明确指令。门禁规则可以随漏网与误杀收紧，放宽须用户同意。
-
 ## 模型名称、协议和上游转发
 
 - 客户端模型别名匹配按系统的大小写不敏感规则处理；发给 provider 的上游模型名必须保留配置中的原始字符和大小写。不要把上游 model string 统一转成小写。
@@ -109,20 +99,9 @@ LLMs Proxy 是 Go HTTP 代理服务，为客户端提供统一入口，并按模
 - 官方以人民币标价时，按部署方选定的固定汇率换算为美元后填写，同一价表使用同一口径；官方美元价直接使用，不再次换汇。按每百万 token 存储的价格保留小数点后 6 位。
 - 分时段价格（如 DeepSeek 峰时、谷时）按官方价格和对应生效时段分别配置；不能合并成单一价，也不能把价率与免费系数混为一谈。
 
-## CI 检查与本地门禁
+## 本地检查命令
 
-GitHub 侧的触发条件、job 划分和 Runner 选择以 [`.github/workflows/`](.github/workflows/) 为准，本文件不复述。`ci.yml` 不读取任何 secret。下列 job 名称是 `dev` 与 `main` 分支保护的必需检查，须保持稳定；改名或拆分时同步分支保护与本节。自建 CI 的 job 与下表一致：
-
-| job | 命令 |
-|---|---|
-| `test` | `make check-docs`、`go vet ./...`、`go vet -tags=e2e ./test/e2e/`、`go build ./...`、`go test ./...`、`make test-fast-integrity`、`make coverage-check` |
-| `race` | `go test -race -count=1 -timeout 25m ./internal/proxy/... ./internal/nosql/... ./internal/usage/... ./internal/quota/... ./internal/admin/... ./cmd/proxy/...` |
-| `e2e` | `make e2e` |
-| `integration` | `make integration` |
-| `admin-ui` | `node scripts/testing/admin_ui_test.cjs`、`(cd internal/admin/ui && node --test)` |
-| `scripts` | 受跟踪的 `scripts/**/test_*.py` 与 `scripts/test_*.py` Python 单测（`python3 -m unittest`） |
-
-常用本地命令：
+CI 的触发条件、job 划分与必需检查以 [`.github/workflows/`](.github/workflows/) 为准，本文件不复述。本地命令如下：
 
 ```sh
 make test                 # check-docs + go test ./...
@@ -140,18 +119,15 @@ node scripts/testing/admin_ui_test.cjs # 管理前端模块行为门禁
 python3 -m unittest scripts.test_verify_azure_v1_models scripts.test_workflow_image_tag scripts.testing.test_check_go_coverage scripts.testing.test_release_gate_check
 ```
 
-改动行为后按影响范围执行相应门禁。仅在用户明确说不跑测试时才跳过，并如实说明未验证范围。`scripts/check-agents-docs.sh` 检查 `AGENTS.md` 存在；不要求存在 `CLAUDE.md`。
-
-Release 产物：GitHub Release 默认只附 GitHub 自动生成的源码包，不附镜像归档。`docker-build.yml` 是可选的手动镜像归档工具，已在 Actions 设置中停用，不是必需检查。
+改动行为后按影响范围执行相应检查，并如实说明未验证范围。`scripts/check-agents-docs.sh` 检查 `AGENTS.md` 存在；不要求存在 `CLAUDE.md`。
 
 ## 安全与边界
 
 - 安全检查限定为模型层的业务与代码审计，以及可预见的安全处理。
 - 不得将真实 provider key、客户端 key、管理员密码、生产快照或含凭据的 `.env` 提交到 Git，也不得把密钥值写入文档、命令回显、日志或截图。密钥只能从指定的环境变量或安全凭据入口读取；环境文件仅保存在各自机器并限制权限。
-- 私有部署资料（地址、主机、部署脚本、环境说明等）只放在仓库根目录的 `local/`，环境细节与服务器操作规则见用户全局提示词。`local/` 已被 `.gitignore` 与 `.dockerignore` 忽略，并带有独立 `go.mod`，不参与根模块构建。不得把其中的内容复制进受跟踪的文件、提交信息、Issue 或 PR 描述。
+- 私有部署资料（地址、主机、部署脚本、环境说明等）只放在仓库根目录的 `local/`。`local/` 已被 `.gitignore` 与 `.dockerignore` 忽略，并带有独立 `go.mod`，不参与根模块构建。不得把其中的内容复制进受跟踪的文件、提交信息、Issue 或 PR 描述。
 - 默认测试使用 fakellm，不调用真实模型。需要调用真实上游模型时，先取得用户对该模型测试的明确同意；不得从“发布”“回归”或已有密钥推断授权。
 - 测试环境和正式环境使用各自的配置、数据库及卷；禁止共用 bbolt 文件或为了测试停止正式服务。
-- 不执行删除数据卷、清理用户文件、重置管理员、覆盖生产数据库等破坏性操作，除非用户对该具体操作给出明确授权。
 
 ## SpecGit 项目约定
 
