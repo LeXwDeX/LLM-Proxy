@@ -105,7 +105,15 @@ fakellm 的回复与 token 用量由请求字节确定性推导，行为可通�
 
 ## 发布门禁检查（release_gate_check.py）
 
-`scripts/testing/release_gate_check.py` 是发布门禁的确定性检查，规则见 AGENTS.md 的“发布门禁”。三个子命令都以上一次发布 tag 作为 `--base`，对 `base...HEAD` 判定：
+发布（tag、Release、部署授权）之前须通过发布门禁，由独立于实现者的核查者按下列规则核查，只有裁决为 PASS 才可发布：
+
+- 改动点覆盖 100%：自上一次发布 tag 以来新增或修改的每一条 Go 非测试语句都必须被测试命中；只被 e2e 或 integration 命中的行，须逐行指明具体测试并核对断言；管理前端等非 Go 改动逐项映射到对应脚本测试。
+- 回归文档同次更新：非测试源码有改动时本文件必须同次更新，新增测试文件须在此登记。
+- fakellm 缺陷台账：DEV、TEST、回归任一阶段发现的 fakellm 缺陷都要补进 fakellm 与回归用例，并记入 [`internal/fakellm/DEFECTS.md`](../../internal/fakellm/DEFECTS.md)；发布时不得留有 `open` 条目。
+- 过程真实执行：DEV、TEST、回归三阶段均有执行记录；CI 必需检查对候选提交全部通过；不得为放行而重跑抖动或跳过必需检查；不得未经同意调用真实模型。
+- 取证不足一律视为不通过；豁免只能来自用户对具体条目的明确指令；放宽门禁须用户同意。
+
+`scripts/testing/release_gate_check.py` 是其中可机械判定部分的确定性检查。三个子命令都以上一次发布 tag 作为 `--base`，对 `base...HEAD` 判定：
 
 ```sh
 BASE=$(git describe --tags --abbrev=0)   # 上一次发布的 tag
