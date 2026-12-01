@@ -339,7 +339,7 @@ Upstream API credentials and client access keys are kept only in protected local
 - **TDD for behavior changes.** First add a test that fails for the right reason, then change the implementation and show the same test passing. Behavior-preserving refactors and documentation-only changes need no artificial failure, but must state the checks that were run.
 - **Run the gates locally first**, with the Go version declared in `go.mod`, using the same commands as CI.
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on pushes to `dev` and `main` and on Pull Requests targeting them, uses only GitHub-hosted runners and no secrets, and cancels superseded runs on the same ref. These job names are the required status checks for `dev` and `main` and are kept stable:
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs automatically on pushes to `dev` and `main`, is not triggered by Pull Requests (run it manually on the PR branch via `workflow_dispatch` when the work is ready; the result attaches to the branch head commit and satisfies the same-named required checks), uses only GitHub-hosted runners and no secrets, and cancels superseded runs on the same ref. These job names are the required status checks for `dev` and `main` and are kept stable:
 
 | Job | Command |
 |---|---|

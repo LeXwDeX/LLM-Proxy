@@ -339,7 +339,7 @@ python3 -m unittest scripts.test_verify_azure_v1_models scripts.test_workflow_im
 - **行为变更遵循 TDD。** 先补一个因正确原因失败的测试，再修改实现，并展示同一测试通过。保持行为不变的重构和仅文档改动不需要人为制造失败，但要写明已跑的检查。
 - **先在本地跑门禁**，使用 `go.mod` 声明的 Go 版本和与 CI 相同的命令。
 
-CI（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）在推送到 `dev`、`main` 以及目标为二者的 Pull Request 上运行，只用 GitHub 托管 runner，不使用任何 secret，同一 ref 上的新运行会取消旧运行。以下 job 名称是 `dev` 与 `main` 的必需检查，保持稳定：
+CI（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）在推送到 `dev`、`main` 时自动运行，不由 Pull Request 触发（工作就绪时在 PR 分支上通过 `workflow_dispatch` 手动运行，结果记到该分支最新提交，满足同名必需检查），只用 GitHub 托管 runner，不使用任何 secret，同一 ref 上的新运行会取消旧运行。以下 job 名称是 `dev` 与 `main` 的必需检查，保持稳定：
 
 | Job | 命令 |
 |---|---|
