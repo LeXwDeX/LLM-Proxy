@@ -1,4 +1,6 @@
-# Pre-merge 质量门：推送到 dev / main，以及目标为 dev / main 的 Pull Request 都必须通过。
+# Pre-merge 质量门：推送到 dev / main 自动运行；Pull Request 不再自动触发，
+# 在 PR 分支上手动运行（Actions → CI → Run workflow，选 PR 分支），结果会记到该分支
+# 最新提交上，满足同名必需检查。开发中不为小改动逐次跑 CI，收尾时跑一次完整 CI。
 #
 # job 名称是分支保护的必需检查名，保持稳定：test、race、e2e、integration、admin-ui、scripts。
 # 改名或拆分 job 时须同步分支保护与 README / AGENTS.md 中的检查列表。
@@ -12,8 +14,7 @@ name: CI
 on:
   push:
     branches: [dev, main]
-  pull_request:
-    branches: [dev, main]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -25,7 +26,7 @@ permissions:
 jobs:
   test:
     name: test
-    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "Linux", "X64", "azure-f16"]') || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'push' && fromJSON('["self-hosted", "Linux", "X64", "azure-f16"]') || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,7 +62,7 @@ jobs:
 
   race:
     name: race
-    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "Linux", "X64", "azure-f16"]') || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'push' && fromJSON('["self-hosted", "Linux", "X64", "azure-f16"]') || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
