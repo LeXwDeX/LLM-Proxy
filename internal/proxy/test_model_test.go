@@ -688,3 +688,89 @@ func TestTestModelFailureUsesStructuredSummary(t *testing.T) {
 		t.Errorf("error should keep its headline and put attempts on their own lines, got: %q", result.Error)
 	}
 }
+
+// Issue #275：Gemini 测试请求必须限制输出长度（chat/anthropic 测试都带 max_tokens: 1），
+// 避免 thinking 模型每次测试都多耗 token。
+func TestTestModelGeminiBodyLimitsOutput(t *testing.T) {
+	var payload map[string]any
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Error(err)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstream.Close()
+	service := newTestModelService(t, config.EndpointTypeGemini, upstream.URL)
+	result, err := service.TestModel("test-target", "test-model")
+	if err != nil || !result.Success {
+		t.Fatalf("result = %+v, err = %v", result, err)
+	}
+	cfg, _ := payload["generationConfig"].(map[string]any)
+	limit, _ := cfg["maxOutputTokens"].(float64)
+	if limit < 1 || limit > 64 {
+		t.Fatalf("generationConfig.maxOutputTokens = %v, want a small positive limit; payload = %v", cfg["maxOutputTokens"], payload)
+	}
+}
+
+// 目标保存了 generationConfig 时（custom_body 顶层整体覆盖，既有语义），测试不得
+// 往里面偷偷追加字段：运营者显式配置的结果原样发出。
+func TestTestModelGeminiSavedGenerationConfigWins(t *testing.T) {
+	var payload map[string]any
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Error(err)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstream.Close()
+	service := newTestModelService(t, config.EndpointTypeGemini, upstream.URL, func(target *config.Target) {
+		target.CustomBody = map[string]any{"generationConfig": map[string]any{"maxOutputTokens": 512}}
+	})
+	result, err := service.TestModel("test-target", "test-model")
+	if err != nil || !result.Success {
+		t.Fatalf("result = %+v, err = %v", result, err)
+	}
+	cfg, _ := payload["generationConfig"].(map[string]any)
+	if cfg["maxOutputTokens"] != float64(512) || len(cfg) != 1 {
+		t.Fatalf("saved generationConfig was altered: %v", cfg)
+	}
+}
+
+// Issue #276：模型名里的 ?、#、% 必须按路径段转义，不能被当成查询串或片段，
+// 否则测试请求落到错误路径，产生假失败。
+func TestTestModelGeminiEscapesModelInPath(t *testing.T) {
+	var gotPath, gotQuery string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstream.Close()
+	service := newTestModelService(t, config.EndpointTypeGemini, upstream.URL)
+	result, err := service.TestModel("test-target", "gem?ini#x%y")
+	if err != nil || !result.Success {
+		t.Fatalf("result = %+v, err = %v", result, err)
+	}
+	if want := "/v1beta/models/gem?ini#x%y:generateContent"; gotPath != want || gotQuery != "" {
+		t.Fatalf("upstream path = %q query = %q, want path %q and empty query", gotPath, gotQuery, want)
+	}
+}
+
+// 含 “/” 或 “:” 的名字无法表示为 Gemini 路径中的单个模型段（含 models/ 前缀写法）：
+// 明确拒绝且不发请求，而不是请求到别的模型路径。
+func TestTestModelGeminiRejectsUnroutableModelName(t *testing.T) {
+	requests := 0
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstream.Close()
+	service := newTestModelService(t, config.EndpointTypeGemini, upstream.URL)
+	for _, model := range []string{"models/gemini-x", "gemini:x", "a/b"} {
+		if result, err := service.TestModel("test-target", model); err == nil {
+			t.Errorf("model %q: expected error, got %+v", model, result)
+		}
+	}
+	if requests != 0 {
+		t.Fatalf("rejected model names must not reach upstream, got %d requests", requests)
+	}
+}
