@@ -89,7 +89,7 @@ node scripts/testing/usage_table_browser_test.cjs
 
 管理端“模型测试”对 Gemini 目标发最小 `generateContent` 请求。以下用例用 `httptest` 假上游断言请求体与路径，不经过 fakellm，不调用真实模型，也没有对真实上游（含要求显式 `role` 的第三方网关）验收：
 
-- `internal/proxy/test_model_test.go` 的 `TestTestModelGeminiMappedPathAndSavedSettings`：映射命中后的上游路径、`x-goog-api-key` 认证、目标保存的自定义头、请求体含 `generationConfig`（只断言字段存在，保存值整体覆盖由下方 `TestTestModelGeminiSavedGenerationConfigWins` 断言），并断言 `contents[0].role` 为 `user`（Google 官方 API 允许省略 `role`，但部分网关以 400 拒绝缺失 `role` 的请求）。
+- `internal/proxy/test_model_test.go` 的 `TestTestModelGeminiMappedPathAndSavedSettings`：映射命中后的上游路径、`x-goog-api-key` 认证、目标保存的自定义头、请求体含 `generationConfig`（该用例的目标在 `custom_body` 中保存了 `generationConfig`，这里只断言字段存在；保存值整体覆盖由下方 `TestTestModelGeminiSavedGenerationConfigWins` 断言），并断言 `contents[0].role` 为 `user`（Google 官方 API 允许省略 `role`，但部分网关以 400 拒绝缺失 `role` 的请求）。
 - `TestTestModelGeminiBodyLimitsOutput`：请求体带 `generationConfig.maxOutputTokens` 小上限，避免 thinking 模型每次测试多耗 token。
 - `TestTestModelGeminiSavedGenerationConfigWins`：目标保存了 `generationConfig` 时由 `custom_body` 顶层整体覆盖，测试不往里追加字段；这是防回归守护，修复前也通过，不是缺陷复现。
 - `TestTestModelGeminiEscapesModelInPath`：模型名中的 `?`、`#`、`%` 按路径段转义，上游路径正确且查询串为空。
