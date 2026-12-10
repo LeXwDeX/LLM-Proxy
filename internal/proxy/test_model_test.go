@@ -438,6 +438,12 @@ func TestTestModelGeminiMappedPathAndSavedSettings(t *testing.T) {
 		if payload["generationConfig"] == nil || payload["contents"] == nil {
 			t.Errorf("payload = %v", payload)
 		}
+		// 部分上游（如网宿网关）拒绝缺少 role 的 contents，要求显式 user/model。
+		if contents, _ := payload["contents"].([]any); len(contents) == 0 {
+			t.Errorf("contents empty: %v", payload)
+		} else if first, _ := contents[0].(map[string]any); first["role"] != "user" {
+			t.Errorf("contents[0].role = %v, want user", first["role"])
+		}
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer upstream.Close()
