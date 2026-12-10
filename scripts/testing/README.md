@@ -85,6 +85,18 @@ node scripts/testing/usage_table_browser_test.cjs
 - 已把断言由 503 同步为 429 的既有用例：`internal/proxy/inproxy_wait_test.go`、`model_cooldown_service_test.go`、`model_key_test.go`、`sticky_retry_test.go`、`sticky_verdict_test.go`、`sticky_websocket_test.go`，以及 e2e 的 `TestModelRateLimitKeepsOtherModelSessionOnTargetE2E` 与 `TestStickyRequestGetsRetryHintThenReturnsToTargetE2E`（[`test/e2e/model_cooldown_test.go`](../../test/e2e/model_cooldown_test.go)）。
 - 该行为只改变状态码、错误类型与日志，不改变计费与用量；`/v1/messages` 路径的错误体仍是 OpenAI 形态，未新增指标计数器。
 
+## 管理端模型测试的 Gemini 请求（本机单测）
+
+管理端“模型测试”对 Gemini 目标发最小 `generateContent` 请求。以下用例用 `httptest` 假上游断言请求体与路径，不经过 fakellm，不调用真实模型，也没有对真实上游（含要求显式 `role` 的第三方网关）验收：
+
+- `internal/proxy/test_model_test.go` 的 `TestTestModelGeminiMappedPathAndSavedSettings`：映射命中后的上游路径、`x-goog-api-key` 认证、目标保存的自定义头与 `generationConfig`，并断言 `contents[0].role` 为 `user`（Google 官方 API 允许省略 `role`，但部分网关以 400 拒绝缺失 `role` 的请求）。
+- `TestTestModelGeminiBodyLimitsOutput`：请求体带 `generationConfig.maxOutputTokens` 小上限，避免 thinking 模型每次测试多耗 token。
+- `TestTestModelGeminiSavedGenerationConfigWins`：目标保存了 `generationConfig` 时由 `custom_body` 顶层整体覆盖，测试不往里追加字段；这是防回归守护，修复前也通过，不是缺陷复现。
+- `TestTestModelGeminiEscapesModelInPath`：模型名中的 `?`、`#`、`%` 按路径段转义，上游路径正确且查询串为空。
+- `TestTestModelGeminiRejectsUnroutableModelName`：含 `/` 或 `:`（含 `models/` 前缀写法）的模型名直接报错且不发请求。
+
+未验证范围：`maxOutputTokens` 的取值是否被所有 Gemini 模型与转换型网关接受，以及模型名中的 `;`、`,` 不转义（与正常转发的 URL 拼装一致），都需要真实上游确认。该行为只影响管理端测试请求，不改变正常转发、计费与用量解析。
+
 ## 虚假上游端到端（make e2e）
 
 ```sh
