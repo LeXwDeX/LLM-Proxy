@@ -123,7 +123,11 @@ func (s *Service) TestModel(targetName, model string) (*TestModelResult, error) 
 		modes = []testMode{{testModeAnthropic, messagesPath, claudeBody(model)}}
 	case config.EndpointTypeGemini:
 		// Gemini generateContent（model 在 URL 中）
-		modes = []testMode{{testModeGemini, "/v1beta/models/" + model + ":generateContent", geminiBody()}}
+		path, err := geminiTestPath(model)
+		if err != nil {
+			return nil, err
+		}
+		modes = []testMode{{testModeGemini, path, geminiBody()}}
 	case config.EndpointTypeOpenAIImage:
 		// Image 生成（terminal URL 由 buildURL 整体覆盖路径）
 		modes = []testMode{{testModeImage, "/v1/images/generations", imageBody(model)}}
@@ -428,6 +432,21 @@ func claudeBody(model string) []byte {
 	return body
 }
 
+// geminiTestPath 把模型名作为单个路径段拼进 generateContent 路径（Issue #276）。
+// “/” 与 “:” 无法表示为一个模型段（代理自己的路径解析也在此处截断，含 models/ 前缀写法），
+// 明确拒绝而不是请求到别的路径；其余字符（?、#、% 等）按路径段转义，避免被当成查询串或片段。
+func geminiTestPath(model string) (string, error) {
+	if strings.ContainsAny(model, "/:") {
+		return "", fmt.Errorf("gemini model name %q cannot contain '/' or ':' (use the bare model id, without a models/ prefix)", model)
+	}
+	return "/v1beta/models/" + url.PathEscape(model) + ":generateContent", nil
+}
+
+// geminiTestMaxOutputTokens 限制 Gemini 测试请求的输出长度，对应 chat/anthropic 测试的
+// max_tokens: 1。取小而非 1：部分 Gemini 模型对过小的上限会拒绝请求或返回空内容。
+// 目标保存了 generationConfig 时由 custom_body 顶层整体覆盖（既有语义），此限制随之让位。
+const geminiTestMaxOutputTokens = 16
+
 // geminiBody 的 contents 显式带 role=user：官方 API 允许省略，但部分网关
 // （如网宿）会以 400 "Please use a valid role: user, model" 拒绝缺失 role 的请求。
 func geminiBody() []byte {
@@ -435,6 +454,7 @@ func geminiBody() []byte {
 		"contents": []map[string]any{
 			{"role": "user", "parts": []map[string]string{{"text": "hi"}}},
 		},
+		"generationConfig": map[string]any{"maxOutputTokens": geminiTestMaxOutputTokens},
 	})
 	return body
 }
