@@ -428,10 +428,12 @@ func claudeBody(model string) []byte {
 	return body
 }
 
+// geminiBody 的 contents 显式带 role=user：官方 API 允许省略，但部分网关
+// （如网宿）会以 400 "Please use a valid role: user, model" 拒绝缺失 role 的请求。
 func geminiBody() []byte {
 	body, _ := json.Marshal(map[string]any{
 		"contents": []map[string]any{
-			{"parts": []map[string]string{{"text": "hi"}}},
+			{"role": "user", "parts": []map[string]string{{"text": "hi"}}},
 		},
 	})
 	return body
